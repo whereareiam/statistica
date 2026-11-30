@@ -26,7 +26,13 @@ service's library through a separate class only, so a plugin without that librar
 ## Pull requests and releases
 
 Build each change in its own `feature/...` branch and merge it into `dev` through a pull request.
-Publishing a release draft tags `dev`, publishes the Maven artifacts and attaches the jars.
+Publishing a release draft tags `dev`, publishes the Maven artifacts and attaches the jars. A manual
+run of `Development build` publishes the selected branch as `<branch>-<short commit>`: to Maven, and
+as a GitHub pre-release of that name with the jars and the changes since the previous pre-release
+(the release categories of `.github/release-drafter.yml` under a development heading; the steps are
+devops' `release/notes/compose`, `release/prerelease/create` and `release/files/attach`, the last
+one shared with the release). The workflow token makes it, so it starts no release workflow and the
+release draft keeps counting from the last release.
 
 ### Release notes
 
