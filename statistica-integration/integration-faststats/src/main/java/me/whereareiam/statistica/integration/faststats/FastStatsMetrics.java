@@ -24,10 +24,14 @@ import java.util.Map;
  * delivery, through its flush callback on the same thread. The latest reading of each metric is
  * therefore kept per thread, and {@link #flush()} commits those of the thread that calls it: an
  * error submission in between never moves a counter on.
+ * <p>
+ * Error reports carry the metrics even when a server owner turned metrics off, so nothing is read
+ * before {@link #activate()}.
  */
 final class FastStatsMetrics implements MetricVisitor<Metric<?>> {
 	private final ThreadLocal<Map<MetricSource.Reader<?>, MetricSource.Reading<?>>> pending =
 			ThreadLocal.withInitial(IdentityHashMap::new);
+	private volatile boolean active;
 
 	@Override
 	public @NotNull Metric<?> visit(@NotNull StringMetric metric) {
@@ -79,6 +83,13 @@ final class FastStatsMetrics implements MetricVisitor<Metric<?>> {
 	}
 
 	/**
+	 * Hands out metrics from now on. Until then every metric is without a value and is left out.
+	 */
+	void activate() {
+		active = true;
+	}
+
+	/**
 	 * Commits the latest reading of each metric the calling thread read since its last flush.
 	 */
 	void flush() {
@@ -88,6 +99,8 @@ final class FastStatsMetrics implements MetricVisitor<Metric<?>> {
 	}
 
 	private <T> @Nullable T read(@NotNull MetricSource.Reader<T> reader) throws Exception {
+		if (!active) return null;
+
 		MetricSource.Reading<T> reading = reader.read();
 		if (reading == null) return null;
 

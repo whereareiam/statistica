@@ -1,10 +1,8 @@
 package me.whereareiam.statistica.integration.faststats;
 
-import com.google.gson.JsonObject;
 import com.sun.net.httpserver.HttpServer;
-import dev.faststats.Metrics;
+import dev.faststats.FastStatsContext;
 import dev.faststats.SimpleContext;
-import dev.faststats.SimpleMetrics;
 import dev.faststats.config.SimpleConfig;
 import dev.faststats.internal.LoggerFactory;
 import dev.faststats.internal.PlatformLoggerFactory;
@@ -25,7 +23,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPInputStream;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -69,6 +66,7 @@ class FastStatsBackendTest {
 		server.stop(0);
 		System.clearProperty("faststats.metrics-server");
 		System.clearProperty("faststats.error-tracker-server");
+		System.clearProperty("faststats.first-run");
 	}
 
 	@Test
@@ -102,100 +100,112 @@ class FastStatsBackendTest {
 
 	@Test
 	void keepsNothingWhenErrorTrackingIsOff() throws Exception {
-		writeConfig(false);
-		FastStatsBackend backend = backend(MetricSet.empty());
+		writeConfig(true, false);
+		FastStatsBackend backend = capturing();
+
+		backend.start();
+		backend.errors().report(new IllegalStateException("broken"), ErrorContext.empty());
+		boolean capturing = isCapturing(backend);
+		backend.stop();
+
+		assertFalse(capturing);
+		assertTrue(received.containsKey("/v1/collect"));
+		assertFalse(received.containsKey("/v1/error"));
+	}
+
+	@Test
+	void sendsNoMetricsWithErrorsWhenMetricsAreOff() throws Exception {
+		writeConfig(false, true);
+		FastStatsBackend backend = backend(MetricSet.builder().string("storage", () -> "H2").build());
 
 		backend.start();
 		backend.errors().report(new IllegalStateException("broken"), ErrorContext.empty());
 		backend.stop();
 
-		assertFalse(received.containsKey("/v1/error"));
+		String errors = received.get("/v1/error");
+		assertTrue(errors.contains("broken"), errors);
+		assertFalse(errors.contains("storage"), errors);
+		assertFalse(received.containsKey("/v1/collect"));
+	}
+
+	@Test
+	void sendsAndKeepsNothingOnTheFirstStart() {
+		FastStatsBackend backend = capturing();
+
+		backend.start();
+		backend.errors().report(new IllegalStateException("broken"), ErrorContext.empty());
+		boolean capturing = isCapturing(backend);
+		backend.stop();
+
+		assertTrue(Files.exists(config()));
+		assertFalse(capturing);
+		assertTrue(received.isEmpty(), received::toString);
+	}
+
+	@Test
+	void capturesUncaughtErrorsWhileItRuns() throws Exception {
+		writeConfig(true, true);
+		FastStatsBackend backend = capturing();
+
+		assertFalse(isCapturing(backend));
+		backend.start();
+		assertTrue(isCapturing(backend));
+		backend.stop();
+		assertFalse(isCapturing(backend));
+	}
+
+	private FastStatsBackend capturing() {
+		return backend(MetricSet.empty(), ErrorPolicy.builder().captureUncaught(true).build());
 	}
 
 	private FastStatsBackend backend(MetricSet metrics) throws IOException {
-		Path config = config();
-		if (!Files.exists(config)) writeConfig(true);
+		if (!Files.exists(config())) writeConfig(true, true);
 
-		return new FastStatsBackend(
-				metrics,
-				ErrorPolicy.builder().captureUncaught(false).build(),
-				getClass().getClassLoader(),
-				() -> new TestContext.Factory(config).token(TOKEN)
-		);
+		return backend(metrics, ErrorPolicy.builder().captureUncaught(false).build());
 	}
 
-	private void writeConfig(boolean errors) throws IOException {
-		Files.writeString(config(), """
-				enabled=true
-				submitMetrics=true
-				submitAdditionalMetrics=true
-				submitErrors=%s
-				serverId=11111111-2222-3333-4444-555555555555
-				debug=false
-				configVersion=3
-				""".formatted(errors));
-	}
-
-	private Path config() {
-		return directory.resolve("config.properties");
+	private FastStatsBackend backend(MetricSet metrics, ErrorPolicy errors) {
+		return new FastStatsBackend(metrics, errors, getClass().getClassLoader(), this::builder);
 	}
 
 	/**
 	 * A FastStats context of a platform that has nothing to add and no scheduler: everything is
 	 * sent when it shuts down.
 	 */
-	static final class TestContext extends SimpleContext {
-		private TestContext(Factory factory, LoggerFactory loggers, Path config, String token) {
-			super(factory, loggers, SimpleConfig.read(config, loggers), "test", token);
-			initializeServices(factory);
-		}
+	private FastStatsContext.Builder builder() {
+		LoggerFactory loggers = new PlatformLoggerFactory((level, error, message) -> {
+		});
+		SimpleConfig config = SimpleConfig.read(config(), loggers);
 
-		@Override
-		protected boolean preSubmissionStart() {
-			return true;
-		}
+		return new SimpleContext.Builder("test")
+				.loggerFactory(loggers)
+				.config(config)
+				.projectName("statistica-test")
+				.scheduler((task, initialDelay, period, unit) -> () -> {
+				})
+				.onReady(context -> {
+					if (config.preSubmissionStart(loggers)) ((SimpleContext) context).startSubmission();
+				})
+				.token(TOKEN);
+	}
 
-		@Override
-		public String getProjectName() {
-			return "statistica-test";
-		}
+	private static boolean isCapturing(FastStatsBackend backend) {
+		return ((FastStatsErrors) backend.errors()).tracker().isContextAttached();
+	}
 
-		@Override
-		protected Metrics.Factory metricsFactory() {
-			return new SimpleMetrics.Factory(this) {
-				@Override
-				public Metrics create() {
-					return new SimpleMetrics(this) {
-						@Override
-						protected void appendDefaultData(JsonObject metrics) {
-						}
-					};
-				}
-			};
-		}
+	private void writeConfig(boolean metrics, boolean errors) throws IOException {
+		Files.writeString(config(), """
+				enabled=true
+				submitMetrics=%s
+				submitAdditionalMetrics=true
+				submitErrors=%s
+				serverId=11111111-2222-3333-4444-555555555555
+				debug=false
+				configVersion=3
+				""".formatted(metrics, errors));
+	}
 
-		@Override
-		protected void scheduleAtFixedRate(Runnable task, long initialDelay, long period, TimeUnit unit) {
-		}
-
-		static final class Factory extends SimpleContext.Factory<TestContext, Factory> {
-			private final Path config;
-			private String token;
-
-			Factory(Path config) {
-				this.config = config;
-			}
-
-			Factory token(String token) {
-				this.token = token;
-				return this;
-			}
-
-			@Override
-			public TestContext create() {
-				return new TestContext(this, new PlatformLoggerFactory((level, error, message) -> {
-				}), config, token);
-			}
-		}
+	private Path config() {
+		return directory.resolve("config.properties");
 	}
 }

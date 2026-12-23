@@ -11,11 +11,13 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class FastStatsMetricsTest {
 	@Test
 	void mapsEveryKind() throws Exception {
 		FastStatsMetrics mapping = new FastStatsMetrics();
+		mapping.activate();
 		MetricSet metrics = MetricSet.builder()
 				.string("storage", () -> "H2")
 				.stringList("providers", () -> List.of("credential", "premium"))
@@ -36,6 +38,7 @@ class FastStatsMetricsTest {
 	@Test
 	void commitsWhatTheFlushingThreadRead() throws Exception {
 		FastStatsMetrics mapping = new FastStatsMetrics();
+		mapping.activate();
 		Counter logins = new Counter();
 		Metric<?> metric = MetricSet.builder().number("logins", logins).build().getMetrics().get(0).accept(mapping);
 
@@ -50,6 +53,7 @@ class FastStatsMetricsTest {
 	@Test
 	void ignoresReadingsOfOtherThreads() throws Exception {
 		FastStatsMetrics mapping = new FastStatsMetrics();
+		mapping.activate();
 		Counter logins = new Counter();
 		Metric<?> metric = MetricSet.builder().number("logins", logins).build().getMetrics().get(0).accept(mapping);
 
@@ -62,6 +66,17 @@ class FastStatsMetricsTest {
 			}
 		}).join();
 		mapping.flush();
+
+		assertEquals("3", data(metric));
+	}
+
+	@Test
+	void readsNothingBeforeItIsActive() throws Exception {
+		FastStatsMetrics mapping = new FastStatsMetrics();
+		Metric<?> metric = MetricSet.builder().number("accounts", () -> 3).build().getMetrics().get(0).accept(mapping);
+
+		assertNull(data(metric));
+		mapping.activate();
 
 		assertEquals("3", data(metric));
 	}

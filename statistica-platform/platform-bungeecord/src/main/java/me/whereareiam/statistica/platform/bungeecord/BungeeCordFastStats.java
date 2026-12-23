@@ -1,6 +1,6 @@
 package me.whereareiam.statistica.platform.bungeecord;
 
-import dev.faststats.bungee.BungeeContext;
+import dev.faststats.bungee.FastStatsBungee;
 import me.whereareiam.statistica.common.Backend;
 import me.whereareiam.statistica.error.ErrorPolicy;
 import me.whereareiam.statistica.integration.faststats.FastStatsBackend;
@@ -25,7 +25,7 @@ final class BungeeCordFastStats {
 				metrics,
 				errors,
 				plugin.getClass().getClassLoader(),
-				() -> new BungeeContext.Factory(plugin, token)
+				() -> FastStatsBungee.builder(plugin).token(token)
 		);
 	}
 }
