@@ -1,7 +1,7 @@
 package me.whereareiam.statistica.integration.faststats;
 
+import dev.faststats.Config;
 import dev.faststats.FastStatsContext;
-import dev.faststats.SimpleContext;
 import me.whereareiam.statistica.common.Backend;
 import me.whereareiam.statistica.error.ErrorPolicy;
 import me.whereareiam.statistica.error.ErrorReporter;
@@ -15,14 +15,20 @@ import java.util.function.Supplier;
 /**
  * Sends metrics and errors to FastStats.
  * <p>
- * Each platform has its own FastStats context; the platform module hands over its factory with the
- * token set, and this backend adds the metrics and the error tracker. FastStats creates nothing on
- * a server's first start, when it only writes its opt-out file, and nothing a server owner turned
- * off; this backend then sends nothing and keeps no error reports.
+ * Each platform prepares its own FastStats context; the platform module hands over its builder with
+ * the token set, and this backend adds the metrics and the error tracker. FastStats submits nothing
+ * on a server's first start, when it only writes its opt-out file, and nothing a server owner turned
+ * off; this backend then keeps no error reports, and error reports carry no metrics while metrics
+ * are off.
  */
 public final class FastStatsBackend implements Backend {
+	/**
+	 * System property FastStats sets on a server's first start, for every plugin of the server.
+	 */
+	private static final String FIRST_RUN = "faststats.first-run";
+
 	private final @NotNull MetricSet metrics;
-	private final @NotNull Supplier<SimpleContext.Factory<?, ?>> factory;
+	private final @NotNull Supplier<FastStatsContext.Builder> builder;
 	private final @NotNull FastStatsErrors errors;
 	private @Nullable FastStatsContext context;
 
@@ -32,16 +38,16 @@ public final class FastStatsBackend implements Backend {
 	 * @param metrics metrics to send
 	 * @param errors  which errors to report
 	 * @param plugin  class loader of the plugin, whose code's errors are reported
-	 * @param factory creates the platform's context factory, with the token set
+	 * @param builder creates the platform's context builder, with the token set
 	 */
 	public FastStatsBackend(
 			@NotNull MetricSet metrics,
 			@NotNull ErrorPolicy errors,
 			@NotNull ClassLoader plugin,
-			@NotNull Supplier<SimpleContext.Factory<?, ?>> factory
+			@NotNull Supplier<FastStatsContext.Builder> builder
 	) {
 		this.metrics = metrics;
-		this.factory = factory;
+		this.builder = builder;
 		this.errors = new FastStatsErrors(errors, plugin);
 	}
 
@@ -49,8 +55,7 @@ public final class FastStatsBackend implements Backend {
 	public synchronized void start() {
 		if (context != null) return;
 
-		FastStatsContext context = create(factory.get());
-		if (context.errorTrackerService().isPresent()) errors.activate();
+		FastStatsContext context = create(builder.get());
 		context.ready();
 
 		this.context = context;
@@ -75,19 +80,29 @@ public final class FastStatsBackend implements Backend {
 		return "FastStats";
 	}
 
-	private <C extends SimpleContext, F extends SimpleContext.Factory<C, F>> @NotNull C create(
-			@NotNull SimpleContext.Factory<C, F> factory
-	) {
+	private @NotNull FastStatsContext create(@NotNull FastStatsContext.Builder builder) {
 		FastStatsMetrics mapping = new FastStatsMetrics();
 
-		return factory
-				.metrics(builder -> {
+		return builder
+				.metrics(factory -> {
 					for (Metric<?> metric : metrics.getMetrics())
-						builder.addMetric(metric.accept(mapping));
+						factory.addMetric(metric.accept(mapping));
 
-					return builder.onFlush(mapping::flush).create();
+					return factory.onFlush(mapping::flush).create();
 				})
 				.errorTrackerService(errors.tracker())
-				.create();
+				.onReady(context -> activate(context.getConfig(), mapping))
+				.build();
+	}
+
+	/**
+	 * Turns on what the server owner allows. FastStats runs this after the platform's own hook, which
+	 * starts the submission or, on the first start, does not.
+	 */
+	private void activate(@NotNull Config config, @NotNull FastStatsMetrics mapping) {
+		if (Boolean.getBoolean(FIRST_RUN)) return;
+
+		if (config.submitMetrics()) mapping.activate();
+		if (config.errorTracking()) errors.activate();
 	}
 }

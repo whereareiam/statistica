@@ -2,7 +2,7 @@ package me.whereareiam.statistica.platform.velocity;
 
 import com.velocitypowered.api.plugin.PluginContainer;
 import com.velocitypowered.api.proxy.ProxyServer;
-import dev.faststats.velocity.VelocityContext;
+import dev.faststats.velocity.FastStatsVelocity;
 import me.whereareiam.statistica.common.Backend;
 import me.whereareiam.statistica.error.ErrorPolicy;
 import me.whereareiam.statistica.integration.faststats.FastStatsBackend;
@@ -33,7 +33,7 @@ final class VelocityFastStats {
 				metrics,
 				errors,
 				plugin.getClass().getClassLoader(),
-				() -> new VelocityContext.Factory(container, server, logger, dataDirectory).token(token)
+				() -> FastStatsVelocity.builder(container, server, logger, dataDirectory).token(token)
 		);
 	}
 }
