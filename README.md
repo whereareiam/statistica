@@ -3,7 +3,7 @@
 Statistica sends a plugin's usage statistics to [bStats](https://bstats.org), [FastStats](https://faststats.dev)
 or both, and reports its errors to FastStats. A plugin declares its metrics once; Statistica turns them
 into each service's charts, keeps counters exact across both, lets only one instance of a cluster send
-shared totals, and hides player data from error reports. Java 17 or newer is required, Java 21 on Velocity.
+shared totals, and hides player data from error reports. Java 17 or newer is required, Java 21 on Velocity and NeoForge.
 
 ## Installation
 
@@ -32,13 +32,18 @@ dependencies {
 | --- | --- |
 | `statistica-platform-velocity` | Velocity plugins |
 | `statistica-platform-bungeecord` | BungeeCord and Waterfall plugins |
+| `statistica-platform-bukkit` | Spigot, Paper and Folia plugins |
+| `statistica-platform-neoforge` | mods of dedicated NeoForge servers, from Minecraft 1.21.1; FastStats only, as bStats does not support NeoForge |
 | `statistica-adapter-jdbc` | electing through a database |
 | `statistica-adapter-redis` | electing through Redis, with the plugin's Jedis |
 
 A capability pulls in that service's library; without it the service's code is never loaded. Shade and
 relocate what you ship: bStats refuses to run unrelocated, and relocating `dev.faststats` keeps two plugins'
-FastStats apart. Keep FastStats' `META-INF/faststats.properties` in the jar and leave Gson unrelocated, the
-proxies provide it.
+FastStats apart. Keep FastStats' `META-INF/faststats.properties` in the jar.
+
+FastStats needs Gson 2.10.1 or newer. Proxies and NeoForge provide it, so leave Gson out there and do not
+relocate it. Older Bukkit servers, such as 1.18.2, have an earlier one, on which error reports are lost
+without a message: a plugin that supports them ships Gson and relocates it.
 
 ## Send metrics
 
@@ -60,7 +65,23 @@ logins.increment();     // anywhere, cheap on a hot path
 statistica.stop();      // when the plugin shuts down
 ```
 
-On BungeeCord the entry point is `BungeeCordStatistica.builder(plugin)` with `.bstats(12345)`.
+On BungeeCord the entry point is `BungeeCordStatistica.builder(plugin)` with `.bstats(12345)`, on Bukkit
+`BukkitStatistica.builder(plugin)` with the same, started in `onEnable` or later.
+
+On NeoForge it is `NeoForgeStatistica.builder(this, container)`, with the `ModContainer` a mod's constructor
+gets. Start it on `ServerStartedEvent` and stop it on `ServerStoppingEvent`:
+
+```java
+public MyMod(ModContainer container) {
+    Statistica statistica = NeoForgeStatistica.builder(this, container)
+            .faststats("0123456789abcdef0123456789abcdef")
+            .metrics(metrics -> metrics.string("storage", () -> storage.name()))
+            .build();
+
+    NeoForge.EVENT_BUS.addListener(ServerStartedEvent.class, event -> statistica.start());
+    NeoForge.EVENT_BUS.addListener(ServerStoppingEvent.class, event -> statistica.stop());
+}
+```
 
 | Declared as | bStats chart | FastStats value |
 | --- | --- | --- |
@@ -117,9 +138,10 @@ try {
 
 Errors go to FastStats and are dropped when only bStats is configured. A report:
 
-- is only sent when the plugin's own code threw it: its class loader, and those added with
-  `ErrorPolicy.Builder#owner`, defined the class that threw. Errors of other plugins and third-party
-  extensions stay on the server.
+- is only sent when the plugin's own code threw it: a class the plugin brought, or one of a class loader
+  added with `ErrorPolicy.Builder#owner`. Errors of other plugins and third-party extensions stay on the
+  server. NeoForge loads all mods with one class loader, so never add that one; a mod's own code is known there
+  by its module.
 - hides the values passed to `redact` wherever they appear in the messages, together with unique ids,
   e-mail addresses, and the values databases and Jdbi put into their error messages. FastStats itself hides
   IP addresses, home directories and database passwords.
@@ -133,13 +155,17 @@ builder.errors(errors -> errors
 
 Errors of the plugin's code that no handler caught are captured as well, unless `captureUncaught(false)`.
 
+On Paper, FastStats itself also reports what event handlers and tasks throw, when Paper names the plugin as
+responsible. The ignored types and messages and the hiding above apply to these reports; the check of whose
+code threw, `captureUncaught` and the limit of 100 do not.
+
 ## Server owners
 
 Both services ask server owners first and honour their choice; Statistica adds nothing to opt out of.
 
 | Service | File | Off |
 | --- | --- | --- |
-| bStats | `plugins/bStats/config.txt` | `enabled=false` |
-| FastStats | `plugins/faststats/config.properties` | `enabled=false`; `submitErrors=false` for errors only |
+| bStats | `plugins/bStats/config.txt`, on Bukkit `config.yml` there | `enabled=false`, on Bukkit `enabled: false` |
+| FastStats | `plugins/faststats/config.properties`, on NeoForge `config/faststats/config.properties` | `enabled=false`; `submitErrors=false` for errors only |
 
 FastStats sends nothing on the first start, when it creates its file.

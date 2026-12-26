@@ -2,6 +2,10 @@ plugins {
     id("platform")
 }
 
+platform {
+    services("bstats", "faststats")
+}
+
 dependencies {
     api(project(":statistica-common"))
 
