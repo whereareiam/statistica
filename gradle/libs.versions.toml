@@ -8,6 +8,8 @@ gson = "2.14.0"
 jedis = "7.0.0"
 strata = "3.0.0"
 velocity = "3.5.0-SNAPSHOT"
+spigot = "1.16.5-R0.1-SNAPSHOT"
+neoforge = "21.1.256"
 bungeecord = "26.1-R0.1-SNAPSHOT"
 guice = "7.0.0"
 h2 = "2.4.240"
@@ -21,10 +23,12 @@ annotations = { module = "org.jetbrains:annotations", version.ref = "annotations
 junit = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
 junit-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junit" }
 bstats-base = { module = "org.bstats:bstats-base", version.ref = "bstats" }
+bstats-bukkit = { module = "org.bstats:bstats-bukkit", version.ref = "bstats" }
 bstats-velocity = { module = "org.bstats:bstats-velocity", version.ref = "bstats" }
 bstats-bungeecord = { module = "org.bstats:bstats-bungeecord", version.ref = "bstats" }
 faststats-core = { module = "dev.faststats.metrics:core", version.ref = "faststats" }
 faststats-config = { module = "dev.faststats.metrics:config", version.ref = "faststats" }
+faststats-bukkit = { module = "dev.faststats.metrics:bukkit", version.ref = "faststats" }
 faststats-velocity = { module = "dev.faststats.metrics:velocity", version.ref = "faststats" }
 faststats-bungeecord = { module = "dev.faststats.metrics:bungeecord", version.ref = "faststats" }
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
@@ -32,6 +36,7 @@ jedis = { module = "redis.clients:jedis", version.ref = "jedis" }
 strata = { module = "me.whereareiam:strata", version.ref = "strata" }
 strata-adapter-database = { module = "me.whereareiam:strata-adapter-database", version.ref = "strata" }
 velocity = { module = "com.velocitypowered:velocity-api", version.ref = "velocity" }
+spigot = { module = "org.spigotmc:spigot-api", version.ref = "spigot" }
 bungeecord = { module = "net.md-5:bungeecord-api", version.ref = "bungeecord" }
 guice = { module = "com.google.inject:guice", version.ref = "guice" }
 h2 = { module = "com.h2database:h2", version.ref = "h2" }

@@ -26,6 +26,10 @@ updates:
     open-pull-requests-limit: 10
     labels:
       - "dependencies"
+    ignore:
+      # Each platform module compiles against the oldest server it supports.
+      - dependency-name: "net.neoforged:neoforge"
+      - dependency-name: "org.spigotmc:spigot-api"
     groups:
       # The exception: our own libraries share one pull request, major updates included.
       own-libraries:

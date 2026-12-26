@@ -8,11 +8,15 @@ FastStats. Plugins declare their metrics once; each service gets its own form of
 - `statistica-api`: what plugins use. Metrics, counters, the election contract, error policies and
   reports. Public API: every change is compatibility-sensitive and needs complete Javadocs.
 - `statistica-common`: the lifecycle, the shared builder, cached elections, error filtering and
-  redaction.
+  redaction. Each platform tells a plugin's code from others' through `PluginCode`: by class loader, or by
+  Java module on NeoForge, whose mods share one.
 - `statistica-integration/*`: one module per service, turning metrics into its form.
 - `statistica-adapter/*`: elections through a technology, a database or Redis.
-- `statistica-platform/*`: one module per proxy; each service is an optional Gradle feature
-  (`bstats`, `faststats`) that brings its integration and library.
+- `statistica-platform/*`: one module per platform; it names the services that support it in
+  `platform { services(...) }`, and each is an optional Gradle feature (`bstats`, `faststats`) that brings its
+  integration and library. `platform-neoforge` compiles against the oldest Minecraft it supports, builds one jar
+  for all versions, and describes the server to FastStats' core itself, because FastStats' own NeoForge library
+  is a mod with client screens and a jar per Minecraft version.
 
 Keep a service's or platform's library out of every module but its own. A platform module reaches a
 service's library through a separate class only, so a plugin without that library never loads it.
@@ -43,8 +47,9 @@ category of its label. Readers are plugin developers.
 
 - Titles use `Area: Description`, with a past-tense description of what changed for a plugin:
   `Introduced`, `Changed`, `Fixed`, `Removed`.
-- Areas: `Metrics`, `Errors`, `Elections`, `bStats`, `FastStats`, `Velocity`, `BungeeCord`. Add an
-  area only for a new service, platform or adapter, and add it to this list in the same pull request.
+- Areas: `Metrics`, `Errors`, `Elections`, `bStats`, `FastStats`, `Velocity`, `BungeeCord`,
+  `Bukkit`, `NeoForge`. Add an area only for a new service, platform or adapter, and add it to this list in
+  the same pull request.
 
 | Label | Use for |
 | --- | --- |
