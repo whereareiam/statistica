@@ -1,6 +1,7 @@
 package me.whereareiam.statistica.integration.bstats;
 
 import me.whereareiam.statistica.common.Backend;
+import me.whereareiam.statistica.common.ChartNames;
 import me.whereareiam.statistica.metric.Metric;
 import me.whereareiam.statistica.metric.MetricSet;
 import org.bstats.charts.CustomChart;
@@ -18,6 +19,7 @@ import java.util.function.Consumer;
  */
 public final class BStatsBackend implements Backend {
 	private final @NotNull MetricSet metrics;
+	private final @NotNull ChartNames names;
 	private final @NotNull Connector connector;
 	private @Nullable Connection connection;
 
@@ -25,10 +27,12 @@ public final class BStatsBackend implements Backend {
 	 * Creates the backend.
 	 *
 	 * @param metrics   metrics to send
+	 * @param names     names of the metrics' charts
 	 * @param connector creates the platform's bStats instance
 	 */
-	public BStatsBackend(@NotNull MetricSet metrics, @NotNull Connector connector) {
+	public BStatsBackend(@NotNull MetricSet metrics, @NotNull ChartNames names, @NotNull Connector connector) {
 		this.metrics = metrics;
+		this.names = names;
 		this.connector = connector;
 	}
 
@@ -37,7 +41,7 @@ public final class BStatsBackend implements Backend {
 		if (connection != null) return;
 
 		Connection connection = connector.connect();
-		BStatsCharts charts = new BStatsCharts();
+		BStatsCharts charts = new BStatsCharts(names);
 		for (Metric<?> metric : metrics.getMetrics())
 			connection.charts().accept(metric.accept(charts));
 

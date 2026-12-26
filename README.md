@@ -92,7 +92,13 @@ public MyMod(ModContainer container) {
 | `groupedMap` | drilldown pie | `numberMap` with `group:key` keys |
 | `total`, `totalMap` | as `number`, `numberMap` | as `number`, `numberMap` |
 
-Create each chart on bStats and each data source on FastStats under the metric's id before it shows up.
+Create each chart on bStats and each data source on FastStats under the metric's id before it shows up. An id is
+made of `a-z`, `0-9` and `_`, as FastStats requires; a bStats chart that already has another name keeps it:
+
+```java
+builder.metrics(metrics -> metrics.string("plugin_type", () -> type.name()))
+        .bstatsChart("plugin_type", "pluginType");
+```
 
 Values are read on the services' own threads every 30 minutes. Keep them cheap and send only fixed values
 the plugin controls, such as enum names and its own ids, never anything a server owner or player typed.

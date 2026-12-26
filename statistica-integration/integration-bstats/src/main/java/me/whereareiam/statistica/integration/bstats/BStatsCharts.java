@@ -1,5 +1,7 @@
 package me.whereareiam.statistica.integration.bstats;
 
+import lombok.RequiredArgsConstructor;
+import me.whereareiam.statistica.common.ChartNames;
 import me.whereareiam.statistica.metric.GroupedMetric;
 import me.whereareiam.statistica.metric.Metric;
 import me.whereareiam.statistica.metric.MetricSource;
@@ -26,19 +28,22 @@ import java.util.Map;
  * bStats does not tell whether a submission arrived, so a value counts as sent as soon as bStats
  * collects it: a counter's events of a failed submission are lost to bStats, never sent twice.
  */
+@RequiredArgsConstructor
 final class BStatsCharts implements MetricVisitor<CustomChart> {
+	private final @NotNull ChartNames names;
+
 	@Override
 	public @NotNull CustomChart visit(@NotNull StringMetric metric) {
 		MetricSource.Reader<String> reader = reader(metric);
 
-		return new SimplePie(metric.getId(), () -> collect(reader));
+		return new SimplePie(names.of(metric.getId()), () -> collect(reader));
 	}
 
 	@Override
 	public @NotNull CustomChart visit(@NotNull StringListMetric metric) {
 		MetricSource.Reader<List<String>> reader = reader(metric);
 
-		return new AdvancedPie(metric.getId(), () -> {
+		return new AdvancedPie(names.of(metric.getId()), () -> {
 			List<String> values = collect(reader);
 			if (values == null) return null;
 
@@ -53,7 +58,7 @@ final class BStatsCharts implements MetricVisitor<CustomChart> {
 	public @NotNull CustomChart visit(@NotNull NumberMetric metric) {
 		MetricSource.Reader<Long> reader = reader(metric);
 
-		return new SingleLineChart(metric.getId(), () -> {
+		return new SingleLineChart(names.of(metric.getId()), () -> {
 			Long value = collect(reader);
 			return value == null ? 0 : clamp(value);
 		});
@@ -63,7 +68,7 @@ final class BStatsCharts implements MetricVisitor<CustomChart> {
 	public @NotNull CustomChart visit(@NotNull NumberMapMetric metric) {
 		MetricSource.Reader<Map<String, Long>> reader = reader(metric);
 
-		return new AdvancedPie(metric.getId(), () -> {
+		return new AdvancedPie(names.of(metric.getId()), () -> {
 			Map<String, Long> values = collect(reader);
 			return values == null ? null : clamp(values);
 		});
@@ -73,7 +78,7 @@ final class BStatsCharts implements MetricVisitor<CustomChart> {
 	public @NotNull CustomChart visit(@NotNull GroupedMetric metric) {
 		MetricSource.Reader<Map<String, Map<String, Long>>> reader = reader(metric);
 
-		return new DrilldownPie(metric.getId(), () -> {
+		return new DrilldownPie(names.of(metric.getId()), () -> {
 			Map<String, Map<String, Long>> groups = collect(reader);
 			if (groups == null) return null;
 

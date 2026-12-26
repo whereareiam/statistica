@@ -4,6 +4,7 @@ import com.velocitypowered.api.plugin.PluginContainer;
 import com.velocitypowered.api.proxy.ProxyServer;
 import me.whereareiam.statistica.Statistica;
 import me.whereareiam.statistica.common.Backend;
+import me.whereareiam.statistica.common.ChartNames;
 import me.whereareiam.statistica.common.StatisticaBuilder;
 import me.whereareiam.statistica.error.ErrorPolicy;
 import me.whereareiam.statistica.metric.MetricSet;
@@ -106,8 +107,12 @@ public final class VelocityStatistica {
 		}
 
 		@Override
-		protected @NotNull Backend createBStats(int serviceId, @NotNull MetricSet metrics) {
-			return VelocityBStats.backend(Objects.requireNonNull(bstatsFactory), plugin, serviceId, metrics);
+		protected @NotNull Backend createBStats(
+				int serviceId,
+				@NotNull MetricSet metrics,
+				@NotNull ChartNames charts
+		) {
+			return VelocityBStats.backend(Objects.requireNonNull(bstatsFactory), plugin, serviceId, metrics, charts);
 		}
 
 		@Override

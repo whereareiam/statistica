@@ -5,15 +5,20 @@ import me.whereareiam.statistica.Statistica;
 import me.whereareiam.statistica.common.metric.CachedElection;
 import me.whereareiam.statistica.common.metric.SharedMetrics;
 import me.whereareiam.statistica.error.ErrorPolicy;
+import me.whereareiam.statistica.metric.Metric;
 import me.whereareiam.statistica.metric.MetricSet;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Configures the {@link Statistica} of a plugin; each platform module extends it with what that
@@ -29,6 +34,7 @@ import java.util.regex.Pattern;
 public abstract class StatisticaBuilder<B extends StatisticaBuilder<B>> {
 	private static final Pattern FASTSTATS_TOKEN = Pattern.compile("[a-z0-9]{32}");
 
+	private final @NotNull Map<String, String> bstatsCharts = new LinkedHashMap<>();
 	private @Nullable Integer bstatsId;
 	private @Nullable String faststatsToken;
 	private @NotNull Election election = Election.standalone();
@@ -46,6 +52,19 @@ public abstract class StatisticaBuilder<B extends StatisticaBuilder<B>> {
 		if (serviceId <= 0) throw new IllegalArgumentException("A bStats id is positive: " + serviceId);
 
 		this.bstatsId = serviceId;
+		return self();
+	}
+
+	/**
+	 * Names the bStats chart of a metric, for a chart that existed before the metric under a name no metric id can
+	 * have, such as {@code pluginType}. Without it, the chart is named after the metric.
+	 *
+	 * @param metricId id of a declared metric
+	 * @param chart    name of the chart on bStats
+	 * @return this builder
+	 */
+	public @NotNull B bstatsChart(@NotNull String metricId, @NotNull String chart) {
+		bstatsCharts.put(Objects.requireNonNull(metricId, "metricId"), Objects.requireNonNull(chart, "chart"));
 		return self();
 	}
 
@@ -130,17 +149,22 @@ public abstract class StatisticaBuilder<B extends StatisticaBuilder<B>> {
 	 * Creates the {@link Statistica}. Nothing is sent before {@link Statistica#start()}.
 	 *
 	 * @return the configured statistics
-	 * @throws IllegalStateException if neither bStats nor FastStats was configured
+	 * @throws IllegalStateException if neither bStats nor FastStats was configured, or a bStats chart was named for a
+	 *                               metric that is not declared
 	 */
 	public @NotNull Statistica build() {
 		if (bstatsId == null && faststatsToken == null)
 			throw new IllegalStateException("Configure bStats, FastStats or both");
 
+		Set<String> declared = metrics.getMetrics().stream().map(Metric::getId).collect(Collectors.toSet());
+		for (String metricId : bstatsCharts.keySet())
+			if (!declared.contains(metricId)) throw new IllegalStateException("No metric is declared as " + metricId);
+
 		CachedElection cachedElection = new CachedElection(election);
 		MetricSet elected = SharedMetrics.elect(metrics, cachedElection);
 
 		List<Backend> backends = new ArrayList<>(2);
-		if (bstatsId != null) backends.add(createBStats(bstatsId, elected));
+		if (bstatsId != null) backends.add(createBStats(bstatsId, elected, new ChartNames(bstatsCharts)));
 		if (faststatsToken != null) backends.add(createFastStats(faststatsToken, elected, errors));
 
 		return new DefaultStatistica(backends, cachedElection);
@@ -151,9 +175,14 @@ public abstract class StatisticaBuilder<B extends StatisticaBuilder<B>> {
 	 *
 	 * @param serviceId id of the plugin on bStats
 	 * @param metrics   metrics to send
+	 * @param charts    names of the metrics' charts
 	 * @return the backend
 	 */
-	protected abstract @NotNull Backend createBStats(int serviceId, @NotNull MetricSet metrics);
+	protected abstract @NotNull Backend createBStats(
+			int serviceId,
+			@NotNull MetricSet metrics,
+			@NotNull ChartNames charts
+	);
 
 	/**
 	 * Creates the FastStats backend of this platform.

@@ -1,5 +1,6 @@
 package me.whereareiam.statistica.integration.bstats;
 
+import me.whereareiam.statistica.common.ChartNames;
 import me.whereareiam.statistica.metric.Counter;
 import me.whereareiam.statistica.metric.MetricSet;
 import org.bstats.charts.CustomChart;
@@ -17,6 +18,15 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BStatsBackendTest {
+	private static final ChartNames NAMES = new ChartNames(Map.of("plugin_type", "pluginType"));
+
+	@Test
+	void namesAChartThatExistedBeforeItsMetric() {
+		Map<String, String> charts = charts(MetricSet.builder().string("plugin_type", () -> "PAPER").build());
+
+		assertEquals(Map.of("pluginType", "{\"chartId\":\"pluginType\",\"data\":{\"value\":\"PAPER\"}}"), charts);
+	}
+
 	@Test
 	void mapsEveryKindToItsChart() {
 		Counter logins = new Counter();
@@ -51,6 +61,7 @@ class BStatsBackendTest {
 		List<CustomChart> charts = new ArrayList<>();
 		BStatsBackend backend = new BStatsBackend(
 				MetricSet.builder().number("logins", logins).build(),
+				NAMES,
 				() -> new BStatsBackend.Connection(charts::add, () -> {
 				})
 		);
@@ -67,7 +78,7 @@ class BStatsBackendTest {
 	@Test
 	void shutsTheConnectionDownOnStop() {
 		AtomicBoolean shutdown = new AtomicBoolean();
-		BStatsBackend backend = new BStatsBackend(MetricSet.empty(), () -> new BStatsBackend.Connection(chart -> {
+		BStatsBackend backend = new BStatsBackend(MetricSet.empty(), NAMES, () -> new BStatsBackend.Connection(chart -> {
 		}, () -> shutdown.set(true)));
 
 		backend.start();
@@ -78,11 +89,11 @@ class BStatsBackendTest {
 
 	private static Map<String, String> charts(MetricSet metrics) {
 		Map<String, String> charts = new LinkedHashMap<>();
-		new BStatsBackend(metrics, () -> new BStatsBackend.Connection(chart -> {
+		new BStatsBackend(metrics, NAMES, () -> new BStatsBackend.Connection(chart -> {
 			JsonObjectBuilder.JsonObject json = chart.getRequestJsonObject((message, error) -> {
 				throw new AssertionError(message, error);
 			}, true);
-			charts.put(json.toString().replaceAll(".*\"chartId\":\"([a-z_]+)\".*", "$1"), json.toString());
+			charts.put(json.toString().replaceAll(".*\"chartId\":\"([A-Za-z_]+)\".*", "$1"), json.toString());
 		}, () -> {
 		})).start();
 

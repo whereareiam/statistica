@@ -2,6 +2,7 @@ package me.whereareiam.statistica.platform.bungeecord;
 
 import me.whereareiam.statistica.Statistica;
 import me.whereareiam.statistica.common.Backend;
+import me.whereareiam.statistica.common.ChartNames;
 import me.whereareiam.statistica.common.StatisticaBuilder;
 import me.whereareiam.statistica.error.ErrorPolicy;
 import me.whereareiam.statistica.metric.MetricSet;
@@ -66,8 +67,12 @@ public final class BungeeCordStatistica {
 		}
 
 		@Override
-		protected @NotNull Backend createBStats(int serviceId, @NotNull MetricSet metrics) {
-			return BungeeCordBStats.backend(plugin, serviceId, metrics);
+		protected @NotNull Backend createBStats(
+				int serviceId,
+				@NotNull MetricSet metrics,
+				@NotNull ChartNames charts
+		) {
+			return BungeeCordBStats.backend(plugin, serviceId, metrics, charts);
 		}
 
 		@Override
