@@ -5,6 +5,7 @@ import lombok.NoArgsConstructor;
 import lombok.RequiredArgsConstructor;
 import me.whereareiam.statistica.Statistica;
 import me.whereareiam.statistica.common.Backend;
+import me.whereareiam.statistica.common.ChartNames;
 import me.whereareiam.statistica.common.StatisticaBuilder;
 import me.whereareiam.statistica.error.ErrorPolicy;
 import me.whereareiam.statistica.metric.MetricSet;
@@ -52,7 +53,11 @@ public final class NeoForgeStatistica {
 
 		/** Never called: this builder offers no bStats id to set. */
 		@Override
-		protected @NotNull Backend createBStats(int serviceId, @NotNull MetricSet metrics) {
+		protected @NotNull Backend createBStats(
+				int serviceId,
+				@NotNull MetricSet metrics,
+				@NotNull ChartNames charts
+		) {
 			throw new UnsupportedOperationException("bStats does not support NeoForge");
 		}
 

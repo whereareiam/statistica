@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -26,6 +27,14 @@ class StatisticaBuilderTest {
 	void refusesMalformedTokens() {
 		assertThrows(IllegalArgumentException.class, () -> new TestBuilder().faststats("not-a-token"));
 		assertThrows(IllegalArgumentException.class, () -> new TestBuilder().bstats(0));
+	}
+
+	@Test
+	void refusesAChartOfAnUndeclaredMetric() {
+		TestBuilder builder = new TestBuilder().bstats(1).bstatsChart("plugin_type", "pluginType");
+
+		assertThrows(IllegalStateException.class, builder::build);
+		assertDoesNotThrow(builder.metrics(metrics -> metrics.string("plugin_type", () -> "PAPER"))::build);
 	}
 
 	@Test
@@ -82,7 +91,7 @@ class StatisticaBuilderTest {
 		}
 
 		@Override
-		protected @NotNull Backend createBStats(int serviceId, @NotNull MetricSet metrics) {
+		protected @NotNull Backend createBStats(int serviceId, @NotNull MetricSet metrics, @NotNull ChartNames charts) {
 			return new RecordingBackend("bstats", failing);
 		}
 
