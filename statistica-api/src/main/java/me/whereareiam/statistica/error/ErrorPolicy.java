@@ -17,11 +17,11 @@ import java.util.regex.Pattern;
 /**
  * Which errors a plugin reports, and what is hidden from them.
  * <p>
- * Only errors of the plugin's own code are reported: those thrown from a class one of the owning
- * class loaders defined. The plugin's class loader always owns; add the loaders of modules the
- * plugin ships separately with {@link Builder#owner(ClassLoader)}, or {@link Builder#owners(Supplier)}
- * for modules it reloads. An error thrown from someone
- * else's code, such as a third-party extension, is not the plugin's to send.
+ * Only errors of the plugin's own code are reported: those thrown from a class the plugin brought.
+ * Add the class loaders of modules the plugin ships separately with {@link Builder#owner(ClassLoader)},
+ * or {@link Builder#owners(Supplier)} for modules it reloads; every class such a loader defined counts
+ * as the plugin's, so never add one other plugins share, as NeoForge's mods do. An error thrown from
+ * someone else's code, such as another plugin or a third-party extension, is not the plugin's to send.
  *
  * <pre>{@code
  * ErrorPolicy policy = ErrorPolicy.builder()

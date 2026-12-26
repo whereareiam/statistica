@@ -4,6 +4,7 @@ import com.velocitypowered.api.plugin.PluginContainer;
 import com.velocitypowered.api.proxy.ProxyServer;
 import dev.faststats.velocity.FastStatsVelocity;
 import me.whereareiam.statistica.common.Backend;
+import me.whereareiam.statistica.common.error.PluginCode;
 import me.whereareiam.statistica.error.ErrorPolicy;
 import me.whereareiam.statistica.integration.faststats.FastStatsBackend;
 import me.whereareiam.statistica.metric.MetricSet;
@@ -11,6 +12,7 @@ import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
 
 import java.nio.file.Path;
+import java.util.List;
 
 /**
  * Reaches FastStats' Velocity library, which is only loaded when a plugin sends to FastStats.
@@ -32,8 +34,14 @@ final class VelocityFastStats {
 		return new FastStatsBackend(
 				metrics,
 				errors,
-				plugin.getClass().getClassLoader(),
+				PluginCode.of(plugin.getClass().getClassLoader(), () -> plugins(server)),
 				() -> FastStatsVelocity.builder(container, server, logger, dataDirectory).token(token)
 		);
+	}
+
+	private static @NotNull List<?> plugins(@NotNull ProxyServer server) {
+		return server.getPluginManager().getPlugins().stream()
+				.flatMap(plugin -> plugin.getInstance().stream())
+				.toList();
 	}
 }

@@ -3,6 +3,7 @@ package me.whereareiam.statistica.integration.faststats;
 import dev.faststats.Config;
 import dev.faststats.FastStatsContext;
 import me.whereareiam.statistica.common.Backend;
+import me.whereareiam.statistica.common.error.PluginCode;
 import me.whereareiam.statistica.error.ErrorPolicy;
 import me.whereareiam.statistica.error.ErrorReporter;
 import me.whereareiam.statistica.metric.Metric;
@@ -37,13 +38,13 @@ public final class FastStatsBackend implements Backend {
 	 *
 	 * @param metrics metrics to send
 	 * @param errors  which errors to report
-	 * @param plugin  class loader of the plugin, whose code's errors are reported
+	 * @param plugin  the plugin's code, whose errors are reported
 	 * @param builder creates the platform's context builder, with the token set
 	 */
 	public FastStatsBackend(
 			@NotNull MetricSet metrics,
 			@NotNull ErrorPolicy errors,
-			@NotNull ClassLoader plugin,
+			@NotNull PluginCode plugin,
 			@NotNull Supplier<FastStatsContext.Builder> builder
 	) {
 		this.metrics = metrics;

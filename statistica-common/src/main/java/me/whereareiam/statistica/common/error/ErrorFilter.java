@@ -6,7 +6,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
@@ -19,11 +18,11 @@ import java.util.regex.Pattern;
 /**
  * Decides which errors a plugin reports: its own, not ignored, and within the limit.
  * <p>
- * An error is the plugin's own when the code that threw it belongs to an owning class loader. Its
- * stack is read from the top, passing over frames of the JDK and the platform, which every plugin
- * calls into; the first frame left decides. A class no owner can see, such as another plugin's or a
- * third-party extension's, makes the error someone else's. The deepest cause is looked at first,
- * because that is where the failure started.
+ * An error is the plugin's own when the {@link PluginCode plugin's code}, or a class of an owning
+ * class loader, threw it. Its stack is read from the top, passing over frames of the JDK, the platform
+ * and libraries, which every plugin calls into; the first frame left decides. A class of another
+ * plugin, or one no owner can see, such as a third-party extension's, makes the error someone else's.
+ * The deepest cause is looked at first, because that is where the failure started.
  */
 public final class ErrorFilter {
 	/** How long the limit of reports applies before it starts over. */
@@ -32,7 +31,7 @@ public final class ErrorFilter {
 	private static final int MAX_CACHED_CLASSES = 2048;
 
 	private final @NotNull ErrorPolicy policy;
-	private final @NotNull Set<ClassLoader> fixedOwners;
+	private final @NotNull PluginCode plugin;
 	private final @NotNull Map<String, Origin> origins = new ConcurrentHashMap<>();
 	private long windowStart = System.nanoTime();
 	private int reports;
@@ -41,15 +40,11 @@ public final class ErrorFilter {
 	 * Creates the filter of a plugin.
 	 *
 	 * @param policy which errors to report
-	 * @param plugin class loader of the plugin, which always owns
+	 * @param plugin the plugin's code, which always owns
 	 */
-	public ErrorFilter(@NotNull ErrorPolicy policy, @NotNull ClassLoader plugin) {
+	public ErrorFilter(@NotNull ErrorPolicy policy, @NotNull PluginCode plugin) {
 		this.policy = policy;
-
-		Set<ClassLoader> owners = Collections.newSetFromMap(new IdentityHashMap<>());
-		owners.add(plugin);
-		owners.addAll(policy.getOwners());
-		this.fixedOwners = owners;
+		this.plugin = plugin;
 	}
 
 	/**
@@ -115,13 +110,13 @@ public final class ErrorFilter {
 		return true;
 	}
 
+	/**
+	 * Returns the class loaders whose every class is the plugin's own, besides {@link #plugin}.
+	 */
 	private @NotNull Set<ClassLoader> owners() {
-		Collection<ClassLoader> reloadable = policy.getOwnerSource().get();
-		if (reloadable.isEmpty()) return fixedOwners;
-
 		Set<ClassLoader> owners = Collections.newSetFromMap(new IdentityHashMap<>());
-		owners.addAll(fixedOwners);
-		owners.addAll(reloadable);
+		owners.addAll(policy.getOwners());
+		owners.addAll(policy.getOwnerSource().get());
 
 		return owners;
 	}
@@ -140,17 +135,19 @@ public final class ErrorFilter {
 		return origin;
 	}
 
-	private static @NotNull Origin resolve(@NotNull String className, @NotNull Set<ClassLoader> owners) {
-		boolean visible = false;
+	private @NotNull Origin resolve(@NotNull String className, @NotNull Set<ClassLoader> owners) {
+		Class<?> visible = load(className, plugin.loader());
+		if (visible != null && plugin.owns(visible)) return Origin.OWNED;
+
 		for (ClassLoader owner : owners) {
 			Class<?> type = load(className, owner);
 			if (type == null) continue;
-			if (owners.contains(type.getClassLoader())) return Origin.OWNED;
+			if (owners.contains(type.getClassLoader()) || plugin.owns(type)) return Origin.OWNED;
 
-			visible = true;
+			visible = type;
 		}
 
-		return visible ? Origin.PLATFORM : Origin.FOREIGN;
+		return visible == null || plugin.foreign(visible) ? Origin.FOREIGN : Origin.PLATFORM;
 	}
 
 	private static @Nullable Class<?> load(@NotNull String className, @NotNull ClassLoader loader) {
@@ -171,13 +168,13 @@ public final class ErrorFilter {
 	}
 
 	private enum Origin {
-		/** A class of an owning class loader. */
+		/** A class of the plugin or of an owning class loader. */
 		OWNED,
 
-		/** A class owners see but did not define, such as the JDK's or the platform's. */
+		/** A class owners see but did not bring, such as the JDK's, the platform's or a library's. */
 		PLATFORM,
 
-		/** A class no owner can see, such as another plugin's or a third-party extension's. */
+		/** A class of another plugin, or one no owner can see, such as a third-party extension's. */
 		FOREIGN
 	}
 }
