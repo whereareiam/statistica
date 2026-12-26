@@ -6,6 +6,7 @@ import dev.faststats.SimpleContext;
 import dev.faststats.config.SimpleConfig;
 import dev.faststats.internal.LoggerFactory;
 import dev.faststats.internal.PlatformLoggerFactory;
+import me.whereareiam.statistica.common.error.PluginCode;
 import me.whereareiam.statistica.error.ErrorContext;
 import me.whereareiam.statistica.error.ErrorPolicy;
 import me.whereareiam.statistica.metric.Counter;
@@ -21,6 +22,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.GZIPInputStream;
@@ -154,6 +156,31 @@ class FastStatsBackendTest {
 		assertFalse(isCapturing(backend));
 	}
 
+	@Test
+	void leavesOutUncaughtErrorsOfAnotherPluginInTheSameClassLoader() throws Exception {
+		writeConfig(true, true);
+		FastStatsBackend backend = new FastStatsBackend(
+				MetricSet.empty(), ErrorPolicy.defaults(), new SharedLoaderCode(), this::builder
+		);
+
+		backend.start();
+		throwUncaught(() -> {
+			throw new IllegalStateException("from the plugin");
+		});
+		throwUncaught(new OtherPlugin());
+		backend.stop();
+
+		String errors = received.get("/v1/error");
+		assertTrue(errors.contains("from the plugin"), errors);
+		assertFalse(errors.contains("from another plugin"), errors);
+	}
+
+	private static void throwUncaught(Runnable task) throws InterruptedException {
+		Thread thread = new Thread(task);
+		thread.start();
+		thread.join();
+	}
+
 	private FastStatsBackend capturing() {
 		return backend(MetricSet.empty(), ErrorPolicy.builder().captureUncaught(true).build());
 	}
@@ -165,7 +192,7 @@ class FastStatsBackendTest {
 	}
 
 	private FastStatsBackend backend(MetricSet metrics, ErrorPolicy errors) {
-		return new FastStatsBackend(metrics, errors, getClass().getClassLoader(), this::builder);
+		return new FastStatsBackend(metrics, errors, PluginCode.of(getClass().getClassLoader(), List::of), this::builder);
 	}
 
 	/**
@@ -207,5 +234,31 @@ class FastStatsBackendTest {
 
 	private Path config() {
 		return directory.resolve("config.properties");
+	}
+
+	/** Another plugin's class, defined by the class loader both share. */
+	private static final class OtherPlugin implements Runnable {
+		@Override
+		public void run() {
+			throw new IllegalStateException("from another plugin");
+		}
+	}
+
+	/** A platform whose plugins share a class loader. */
+	private static final class SharedLoaderCode implements PluginCode {
+		@Override
+		public ClassLoader loader() {
+			return FastStatsBackendTest.class.getClassLoader();
+		}
+
+		@Override
+		public boolean owns(Class<?> type) {
+			return type.getName().startsWith(FastStatsBackendTest.class.getName()) && !foreign(type);
+		}
+
+		@Override
+		public boolean foreign(Class<?> type) {
+			return type == OtherPlugin.class;
+		}
 	}
 }

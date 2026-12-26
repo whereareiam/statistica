@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ErrorFilterTest {
-	private static final ClassLoader PLUGIN = ErrorFilterTest.class.getClassLoader();
+	private static final PluginCode PLUGIN = PluginCode.of(ErrorFilterTest.class.getClassLoader(), List::of);
 
 	@Test
 	void acceptsErrorsThrownByThePlugin() {
@@ -73,11 +73,26 @@ class ErrorFilterTest {
 
 		try (URLClassLoader plugin = new URLClassLoader(new URL[0], null);
 			 URLClassLoader module = new URLClassLoader(new URL[]{classes}, null)) {
-			ErrorFilter withModule = new ErrorFilter(ErrorPolicy.builder().owners(() -> List.of(module)).build(), plugin);
-			ErrorFilter withoutModule = new ErrorFilter(ErrorPolicy.defaults(), plugin);
+			ErrorFilter withModule = new ErrorFilter(ErrorPolicy.builder().owners(() -> List.of(module)).build(), code(plugin));
+			ErrorFilter withoutModule = new ErrorFilter(ErrorPolicy.defaults(), code(plugin));
 
 			assertTrue(withModule.owned(error));
 			assertFalse(withoutModule.owned(error));
+		}
+	}
+
+	@Test
+	void refusesErrorsOfAnotherPluginItSees() throws Exception {
+		URL classes = ErrorFilterTest.class.getProtectionDomain().getCodeSource().getLocation();
+		RuntimeException error = new RuntimeException();
+		error.setStackTrace(new StackTraceElement[]{frame(Module.class.getName()), frame(PluginMain.class.getName())});
+
+		try (URLClassLoader other = new URLClassLoader(new URL[]{classes}, null);
+			 SeeingLoader plugin = new SeeingLoader(classes, other)) {
+			Object otherMain = other.loadClass(Module.class.getName()).getDeclaredConstructor().newInstance();
+
+			assertFalse(new ErrorFilter(ErrorPolicy.defaults(), PluginCode.of(plugin, () -> List.of(otherMain))).owned(error));
+			assertTrue(new ErrorFilter(ErrorPolicy.defaults(), code(plugin)).owned(error));
 		}
 	}
 
@@ -105,8 +120,33 @@ class ErrorFilterTest {
 		assertFalse(filter.accepts(new IllegalStateException()));
 	}
 
-	/** A class a separately loaded module would define. */
-	static final class Module {
+	/** A class a separately loaded module, or another plugin, would define. */
+	public static final class Module {
+		public Module() {
+		}
+	}
+
+	/** A class of the plugin itself. */
+	static final class PluginMain {
+	}
+
+	/** Defines the plugin's class itself and finds every other one through another plugin's loader. */
+	private static final class SeeingLoader extends URLClassLoader {
+		private final ClassLoader other;
+
+		private SeeingLoader(URL classes, ClassLoader other) {
+			super(new URL[]{classes}, null);
+			this.other = other;
+		}
+
+		@Override
+		protected Class<?> findClass(String name) throws ClassNotFoundException {
+			return name.equals(PluginMain.class.getName()) ? super.findClass(name) : other.loadClass(name);
+		}
+	}
+
+	private static PluginCode code(ClassLoader plugin) {
+		return PluginCode.of(plugin, List::of);
 	}
 
 	private static StackTraceElement frame(String className) {

@@ -4,6 +4,7 @@ import dev.faststats.Attributes;
 import dev.faststats.ErrorTracker;
 import me.whereareiam.statistica.common.error.ErrorFilter;
 import me.whereareiam.statistica.common.error.ErrorRedaction;
+import me.whereareiam.statistica.common.error.PluginCode;
 import me.whereareiam.statistica.error.ErrorContext;
 import me.whereareiam.statistica.error.ErrorPolicy;
 import me.whereareiam.statistica.error.ErrorReporter;
@@ -24,10 +25,10 @@ final class FastStatsErrors implements ErrorReporter {
 	private final @NotNull ErrorTracker tracker = ErrorTracker.contextUnaware();
 	private final @NotNull ErrorPolicy policy;
 	private final @NotNull ErrorFilter filter;
-	private final @NotNull ClassLoader plugin;
+	private final @NotNull PluginCode plugin;
 	private volatile boolean active;
 
-	FastStatsErrors(@NotNull ErrorPolicy policy, @NotNull ClassLoader plugin) {
+	FastStatsErrors(@NotNull ErrorPolicy policy, @NotNull PluginCode plugin) {
 		this.policy = policy;
 		this.filter = new ErrorFilter(policy, plugin);
 		this.plugin = plugin;
@@ -36,6 +37,9 @@ final class FastStatsErrors implements ErrorReporter {
 		policy.getIgnoredMessages().forEach(pattern -> tracker.ignoreError((Pattern) pattern));
 		for (Scrub scrub : policy.getScrubs()) tracker.anonymize(scrub.getPattern(), scrub.getReplacement());
 		put(tracker.getAttributes(), policy.getAttributes());
+
+		// FastStats tells whose an uncaught error is by class loader alone, which several mods may share.
+		tracker.addExclusionRule((thread, error) -> !filter.owned(error));
 	}
 
 	@NotNull ErrorTracker tracker() {
@@ -48,7 +52,7 @@ final class FastStatsErrors implements ErrorReporter {
 	 */
 	void activate() {
 		active = true;
-		if (policy.isCaptureUncaught() && !tracker.isContextAttached()) tracker.attachErrorContext(plugin);
+		if (policy.isCaptureUncaught() && !tracker.isContextAttached()) tracker.attachErrorContext(plugin.loader());
 	}
 
 	/**

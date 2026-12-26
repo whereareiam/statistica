@@ -2,6 +2,7 @@ package me.whereareiam.statistica.platform.bungeecord;
 
 import dev.faststats.bungee.FastStatsBungee;
 import me.whereareiam.statistica.common.Backend;
+import me.whereareiam.statistica.common.error.PluginCode;
 import me.whereareiam.statistica.error.ErrorPolicy;
 import me.whereareiam.statistica.integration.faststats.FastStatsBackend;
 import me.whereareiam.statistica.metric.MetricSet;
@@ -24,7 +25,7 @@ final class BungeeCordFastStats {
 		return new FastStatsBackend(
 				metrics,
 				errors,
-				plugin.getClass().getClassLoader(),
+				PluginCode.of(plugin.getClass().getClassLoader(), plugin.getProxy().getPluginManager()::getPlugins),
 				() -> FastStatsBungee.builder(plugin).token(token)
 		);
 	}
