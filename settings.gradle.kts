@@ -12,7 +12,7 @@ rootProject.name = "Statistica"
 
 // The repositories of Minecraft and NeoForge, which platform-neoforge compiles against.
 plugins {
-    id("net.neoforged.moddev.repositories") version "2.0.151"
+    id("net.neoforged.moddev.repositories") version "2.0.152"
 }
 
 dependencyResolutionManagement {
